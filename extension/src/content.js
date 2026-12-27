@@ -31,8 +31,10 @@
     settings = { ...DEFAULTS, ...stored };
     root.classList.toggle('perch-style', Boolean(settings.styling));
     root.classList.toggle('perch-hide-composer', Boolean(settings.hideComposer));
+    root.classList.toggle('perch-brand', showLogo());
     window.postMessage({ source: 'perch-settings', settings }, location.origin);
-    brandHead();
+    if (showLogo()) brandHead();
+    else unbrandHead();
     schedule();
   }
 
@@ -106,17 +108,30 @@
   logoStyle.id = 'perch-logo';
   logoStyle.textContent = `:root { --perch-logo: url("${iconDataUrl}"); }`;
 
+  const showLogo = () => Boolean(settings.styling && settings.perchLogo);
+
+  // What Perch replaced, so turning the setting off puts it back: icon links with X's
+  // address (null for a link Perch added), and the mask-icon links it removed.
+  const replacedIcons = new Map();
+  const removedMasks = new Set();
+
   function replaceFavicon() {
     // Safari can show the monochrome SVG mask-icon instead; ours is a PNG, so drop it.
-    document.head.querySelectorAll('link[rel="mask-icon"]').forEach((link) => link.remove());
+    for (const link of document.head.querySelectorAll('link[rel="mask-icon"]')) {
+      removedMasks.add(link);
+      link.remove();
+    }
     const links = document.head.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]');
     for (const link of links) {
-      if (link.href !== iconDataUrl) link.href = iconDataUrl;
+      if (link.href === iconDataUrl) continue;
+      replacedIcons.set(link, link.href);
+      link.href = iconDataUrl;
     }
     if (links.length === 0) {
       const link = document.createElement('link');
       link.rel = 'icon';
       link.href = iconDataUrl;
+      replacedIcons.set(link, null);
       document.head.appendChild(link);
     }
   }
@@ -133,10 +148,23 @@
   // neither flashes. Both functions write only when something differs, which is what
   // stops the observer from triggering itself forever.
   function brandHead() {
-    if (!settings.styling || !document.head) return;
+    if (!showLogo() || !document.head) return;
     replaceFavicon();
     retitle();
     if (!logoStyle.isConnected) document.head.appendChild(logoStyle);
+  }
+
+  function unbrandHead() {
+    for (const [link, href] of replacedIcons) {
+      if (href === null) link.remove();
+      else link.href = href;
+    }
+    replacedIcons.clear();
+    if (document.head) document.head.append(...removedMasks);
+    removedMasks.clear();
+    const title = document.title;
+    if (title.endsWith(' · Perch')) document.title = `${title.slice(0, -8)} / X`;
+    else if (title === 'Perch') document.title = 'X';
   }
 
   // ---------- Loop ----------

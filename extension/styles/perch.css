@@ -3,7 +3,7 @@
  * can turn it off. X's class names are Tailwind utilities that change often, so
  * these rules target element names, role, aria-label, href and data-* attributes,
  * plus X's own CSS variables, and these flags content.js sets on <html>:
- *   html.perch-home / html.perch-hide-composer  route and setting flags
+ *   html.perch-home / html.perch-hide-composer / html.perch-brand  route and setting flags
  *
  * Selectors were last checked against x.com on 27 December 2026. AGENTS.md says how
  * to check them again.
@@ -68,11 +68,11 @@ html.perch-style.perch-home.perch-hide-composer main [data-media-upload-dropzone
 /* ---------- The Perch bird instead of the X logo ---------- */
 
 /* content.js sets --perch-logo to the icon as a data: URL. */
-html.perch-style a[aria-label="X"][href="/home"] svg {
+html.perch-brand a[aria-label="X"][href="/home"] svg {
   visibility: hidden;
 }
 
-html.perch-style a[aria-label="X"][href="/home"] {
+html.perch-brand a[aria-label="X"][href="/home"] {
   background: var(--perch-logo) center / 32px 32px no-repeat;
 }
 

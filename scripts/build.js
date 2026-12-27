@@ -31,6 +31,15 @@ function separatePageDefaults(m, out) {
   };
 }
 
+// See perchLogo in defaults.js.
+function turnLogoOff(out) {
+  const file = path.join(out, 'src/defaults.js');
+  const before = fs.readFileSync(file, 'utf8');
+  const after = before.replace('perchLogo: true', 'perchLogo: false');
+  if (after === before) throw new Error('perchLogo not found in defaults.js');
+  fs.writeFileSync(file, after);
+}
+
 const targets = {
   chrome: (m) => m,
   firefox: (m) => ({
@@ -58,6 +67,7 @@ for (const [name, adapt] of Object.entries(targets)) {
   const zip = path.join(dist, `perch-${name}-${base.version}.zip`);
   fs.rmSync(zip, { force: true });
   fs.cpSync(src, out, { recursive: true, filter: (p) => !path.basename(p).startsWith('.') });
+  turnLogoOff(out);
   const manifest = adapt(separatePageDefaults(base, out));
   fs.writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   execFileSync('zip', ['-qr', zip, '.'], { cwd: out });

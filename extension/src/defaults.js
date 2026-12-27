@@ -12,4 +12,8 @@ globalThis.PERCH_DEFAULTS = Object.freeze({
   // Hide the "What's happening?" box on the home timeline.
   hideComposer: true,
   styling: true,
+  // Perch's bird and name instead of X's logo, tab icon and page title. On in Safari;
+  // scripts/build.js turns it off in the Chrome and Firefox builds, because the stores
+  // could take a replaced logo for impersonation.
+  perchLogo: true,
 });

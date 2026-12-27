@@ -96,7 +96,12 @@ for (const engine of ENGINES) {
       assert.equal(await x.page.evaluate(selected), 'for-you');
     });
 
-    test('brands the title and favicon, and keeps doing it', async () => {
+    test('puts Perch’s logo in the title and favicon, and keeps doing it', async () => {
+      // Off by default in the store builds, so Chromium starts without it.
+      if (engine === 'chromium') {
+        assert.equal(await x.page.title(), 'Home / X');
+        await x.setSettings({ perchLogo: true });
+      }
       const branded = (title) =>
         document.title === title &&
         !document.querySelector('link[rel="mask-icon"]') &&
@@ -104,9 +109,21 @@ for (const engine of ENGINES) {
       await eventually(x.page, branded, 'Home · Perch');
       await x.page.evaluate(() => {
         document.title = '(3) Notifications / X';
-        document.querySelector('link[rel~="icon"]').href = '/x-dot.ico';
+        // The last one is X's; Perch may have added its own before it.
+        [...document.querySelectorAll('link[rel~="icon"]')].at(-1).href = '/x-dot.ico';
       });
       await eventually(x.page, branded, '(3) Notifications · Perch');
+    });
+
+    test('gives X its logo back when the setting goes off', async () => {
+      await x.setSettings({ perchLogo: false });
+      await eventually(x.page, () => document.title === '(3) Notifications / X');
+      const links = await x.page.evaluate(() => ({
+        icons: [...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.getAttribute('href').replace(location.origin, '')),
+        masks: document.querySelectorAll('link[rel="mask-icon"]').length,
+        logo: getComputedStyle(document.querySelector('a[aria-label="X"] svg')).visibility,
+      }));
+      assert.deepEqual(links, { icons: ['/x-dot.ico'], masks: 1, logo: 'visible' });
     });
 
     test('makes the header solid in the theme’s colour', async () => {

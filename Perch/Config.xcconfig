@@ -1,6 +1,6 @@
 // Settings shared by every target. Set the version with: npm run version:set 1.2.3
-MARKETING_VERSION = 0.3.0
-CURRENT_PROJECT_VERSION = 0.3.0
+MARKETING_VERSION = 0.3.1
+CURRENT_PROJECT_VERSION = 0.3.1
 
 // Your own signing team, kept out of git. npm run install:safari writes it.
 #include? "Local.xcconfig"
