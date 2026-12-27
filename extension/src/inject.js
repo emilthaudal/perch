@@ -44,13 +44,12 @@
   // second time without knowing which thread it belongs to.
   function rewriteText(text, url) {
     if (!needsTransform(text, settings)) return text;
-    let json;
     try {
-      json = parseJson(text);
+      const json = parseJson(text);
+      return rewriteJson(json, operationName(url), focalIdFromUrl(url)) ? ` ${JSON.stringify(json)}` : text;
     } catch {
       return text;
     }
-    return rewriteJson(json, operationName(url), focalIdFromUrl(url)) ? ` ${JSON.stringify(json)}` : text;
   }
 
   // ---------- First page ----------
@@ -69,7 +68,7 @@
 
   function requestUrl(input) {
     try {
-      return typeof input === 'string' ? input : (input?.url ?? String(input));
+      return String(input?.url ?? input);
     } catch {
       return '';
     }
@@ -108,11 +107,11 @@
   const tracked = new WeakMap();
   const proto = XMLHttpRequest.prototype;
   const originalOpen = proto.open;
-  proto.open = function (method, url, ...rest) {
-    const target = requestUrl(url);
+  proto.open = function (...args) {
+    const target = requestUrl(args[1]);
     if (operationName(target)) tracked.set(this, { url: target, done: false, value: undefined });
     else tracked.delete(this);
-    return originalOpen.call(this, method, url, ...rest);
+    return originalOpen.apply(this, args);
   };
 
   for (const prop of ['responseText', 'response']) {

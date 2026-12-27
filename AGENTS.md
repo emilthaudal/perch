@@ -41,7 +41,7 @@ Settings go from extension storage to `content.js`, and from there to `inject.js
 
 ## Rules
 
-- **X must keep working when Perch fails.** Any error in `inject.js` hands over the original response. `perch-core.js` must not throw on any input; the fuzz tests check that.
+- **X must keep working when Perch fails.** Any error in `inject.js` hands over the original response, and `fetch`, `XMLHttpRequest` and `JSON.parse` otherwise behave as the browser made them. `perch-core.js` must not throw on any input; the fuzz tests check that.
 - **Select by meaning.** In CSS and `content.js`, use element names, `role`, `aria-label`, `href`, `data-*` and X's `--x-*` variables. X's class names change often.
 - **Keep the page fast.** The observer in `content.js` runs all the time while X renders: no style or layout reads there, and no queries over the timeline. A browser test checks the first part. In `inject.js`, check the text before parsing it.
 - **Read both key styles.** X has used `entryId` and `entry_id`, `itemContent` and `content`. The helpers at the top of `perch-core.js` read either.

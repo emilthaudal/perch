@@ -61,6 +61,33 @@ for (const engine of ENGINES) {
       assert.equal(text, '{"promoted');
     });
 
+    test('keeps the browser’s own behaviour at the edges', async () => {
+      const result = await x.page.evaluate(async () => {
+        const deep = '{"data":{"entries":[{"entry_id":"promoted-1"}],"d":' + '['.repeat(60_000) + ']'.repeat(60_000) + '}}';
+        const threw = (f) => {
+          try {
+            f();
+            return false;
+          } catch (err) {
+            return err instanceof TypeError;
+          }
+        };
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', `data:application/json,${deep}#/graphql/a/Deep`);
+        const length = await new Promise((done) => {
+          xhr.onload = () => done(xhr.responseText.length);
+          xhr.onerror = () => done('error');
+          xhr.send();
+        });
+        return {
+          openNeedsUrl: threw(() => new XMLHttpRequest().open('GET')),
+          deepIsReadable: length > 100_000,
+          oddInput: (await fetch({ url: Object.create(null), toString: () => '/i/api/graphql/a/Broken' })).status,
+        };
+      });
+      assert.deepEqual(result, { openNeedsUrl: true, deepIsReadable: true, oddInput: 200 });
+    });
+
     test('switches to Following, until the user picks a tab', async () => {
       const selected = () => document.querySelector('[aria-selected="true"]').dataset.pinnedTimeline;
       await eventually(x.page, () => document.querySelector('[aria-selected="true"]').dataset.pinnedTimeline === 'following');

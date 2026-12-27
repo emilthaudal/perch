@@ -165,3 +165,16 @@ test('a response nested 200,000 levels deep does not overflow the stack', () => 
   core.transform(json, null, { removeAds: true }, new Map(), stats);
   assert.equal(stats.adsRemoved, 1);
 });
+
+test('neither do modules nested 50,000 levels deep', () => {
+  const entry = {};
+  let node = entry;
+  for (let i = 0; i < 50_000; i++) {
+    const inner = {};
+    node.content = { items: [inner] };
+    node = inner;
+  }
+  const stats = {};
+  core.transform(home([entry, ad('a', 1)]), null, { removeAds: true }, new Map(), stats);
+  assert.equal(stats.adsRemoved, 1);
+});

@@ -53,16 +53,20 @@
     return result && result.__typename === 'TweetWithVisibilityResults' ? result.tweet : result;
   }
 
-  function isPromoted(entry) {
+  function isMarkedPromoted(entry) {
     if (!entry || typeof entry !== 'object') return false;
     const id = idOf(entry);
     if (typeof id === 'string' && /(^|-)promoted-/.test(id)) return true;
     const itemContent = itemContentOf(entry.content) ?? itemContentOf(entry.item);
-    if (itemContent?.promotedMetadata || itemContent?.promoted_metadata) return true;
+    return Boolean(itemContent?.promotedMetadata || itemContent?.promoted_metadata);
+  }
+
+  function isPromoted(entry) {
+    if (isMarkedPromoted(entry)) return true;
     // X injects ads into threads as reply modules that hold only a promoted tweet.
     // Dropping just the tweet would leave an empty module behind, so drop the module.
-    const items = entry.content?.items;
-    return Array.isArray(items) && items.length > 0 && items.every(isPromoted);
+    const items = entry?.content?.items;
+    return Array.isArray(items) && items.length > 0 && items.every(isMarkedPromoted);
   }
 
   const LIST_KEYS = ['entries', 'items', 'moduleItems', 'module_items'];
