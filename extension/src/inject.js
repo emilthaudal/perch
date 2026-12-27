@@ -1,11 +1,17 @@
 // Runs in the page's own JavaScript world at document_start, before X's code, and
-// wraps fetch and XMLHttpRequest so GraphQL responses pass through PerchCore.transform.
+// passes X's timeline data through PerchCore.transform. That data arrives two ways:
+//   - the first page is inside the HTML, as JSON text that X hands to JSON.parse
+//   - everything after that comes from GraphQL, through fetch or XMLHttpRequest
+// Whatever goes wrong here, X must still get its original response.
 (function () {
   'use strict';
   if (window.__perchInstalled || !window.PerchCore) return;
   window.__perchInstalled = true;
+  // Tells content.js that the browser ran this file in the page's world.
+  document.documentElement.dataset.perchPage = '';
 
-  const { operationName, transform } = window.PerchCore;
+  const { operationName, focalIdFromUrl, focalIdFromPath, needsTransform, transform } = window.PerchCore;
+  const parseJson = JSON.parse;
   let settings = { ...window.PERCH_DEFAULTS };
   const focalAuthors = new Map();
 
@@ -17,14 +23,14 @@
   window.postMessage({ source: 'perch-ready' }, location.origin);
   console.info('[perch] active');
 
-  function rewrite(json, url) {
+  // `name` is only for the console: the GraphQL operation, or "first page".
+  function rewriteJson(json, name, focalId) {
     try {
       const stats = {};
-      const changed = transform(json, url, settings, focalAuthors, stats);
-      if (stats.op === 'TweetDetail' || stats.adsRemoved > 0) {
-        console.info(
-          `[perch] ${stats.op}: ${stats.repliesSorted ? 'replies sorted' : 'replies NOT sorted'}, ${stats.adsRemoved} ads removed`,
-        );
+      const changed = transform(json, focalId, settings, focalAuthors, stats);
+      if (stats.isThread || stats.adsRemoved > 0) {
+        const replies = stats.isThread ? `replies ${stats.repliesSorted ? 'sorted' : 'NOT sorted'}, ` : '';
+        console.info(`[perch] ${name}: ${replies}${stats.adsRemoved} ads removed`);
       }
       return changed;
     } catch (err) {
@@ -33,33 +39,79 @@
     }
   }
 
-  // fetch
-  const originalFetch = window.fetch;
-  window.fetch = async function (...args) {
-    const response = await originalFetch.apply(this, args);
-    const input = args[0];
-    const url = typeof input === 'string' ? input : input?.url ?? String(input);
-    if (!operationName(url) || !response.ok) return response;
-    if (!(response.headers.get('content-type') || '').includes('json')) return response;
+  // Returns the same string when there is nothing to change. Rewritten text starts with
+  // a space, which JSON allows, so the JSON.parse wrapper below doesn't rewrite it a
+  // second time without knowing which thread it belongs to.
+  function rewriteText(text, url) {
+    if (!needsTransform(text, settings)) return text;
+    let json;
     try {
-      const json = await response.clone().json();
-      if (!rewrite(json, url)) return response;
-      return new Response(JSON.stringify(json), {
+      json = parseJson(text);
+    } catch {
+      return text;
+    }
+    return rewriteJson(json, operationName(url), focalIdFromUrl(url)) ? ` ${JSON.stringify(json)}` : text;
+  }
+
+  // ---------- First page ----------
+
+  // X calls JSON.parse a lot, so everything but a GraphQL response must fall through
+  // at once.
+  JSON.parse = function (text, reviver) {
+    const json = parseJson(text, reviver);
+    if (typeof text === 'string' && text.startsWith('{"data":{') && needsTransform(text, settings)) {
+      rewriteJson(json, 'first page', focalIdFromPath(location.pathname));
+    }
+    return json;
+  };
+
+  // ---------- fetch ----------
+
+  function requestUrl(input) {
+    try {
+      return typeof input === 'string' ? input : (input?.url ?? String(input));
+    } catch {
+      return '';
+    }
+  }
+
+  async function rewriteResponse(response, url) {
+    if (!response.ok || !(response.headers.get('content-type') || '').includes('json')) return response;
+    try {
+      const text = await response.clone().text();
+      const out = rewriteText(text, url);
+      if (out === text) return response;
+      const rewritten = new Response(out, {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,
       });
+      // A constructed Response has an empty url; callers may read it.
+      Object.defineProperty(rewritten, 'url', { value: response.url });
+      return rewritten;
     } catch {
       return response;
     }
+  }
+
+  const originalFetch = window.fetch;
+  window.fetch = function (...args) {
+    const pending = originalFetch.apply(this, args);
+    const url = requestUrl(args[0]);
+    return operationName(url) ? pending.then((response) => rewriteResponse(response, url)) : pending;
   };
 
-  // XMLHttpRequest
+  // ---------- XMLHttpRequest ----------
+
+  // One entry per GraphQL request: { url, done, value }. X reads response and
+  // responseText several times, so the rewrite happens once and is kept.
+  const tracked = new WeakMap();
   const proto = XMLHttpRequest.prototype;
   const originalOpen = proto.open;
   proto.open = function (method, url, ...rest) {
-    this.__perchUrl = operationName(url) ? String(url) : null;
-    this.__perchCache = null;
+    const target = requestUrl(url);
+    if (operationName(target)) tracked.set(this, { url: target, done: false, value: undefined });
+    else tracked.delete(this);
     return originalOpen.call(this, method, url, ...rest);
   };
 
@@ -67,27 +119,22 @@
     const desc = Object.getOwnPropertyDescriptor(proto, prop);
     if (!desc?.get) continue;
     Object.defineProperty(proto, prop, {
-      configurable: true,
-      enumerable: desc.enumerable,
+      ...desc,
       get() {
-        const raw = desc.get.call(this);
-        if (!this.__perchUrl || this.readyState !== 4) return raw;
-        this.__perchCache ??= {};
-        if (prop in this.__perchCache) return this.__perchCache[prop];
-
-        let out = raw;
-        if (typeof raw === 'string' && raw) {
-          try {
-            const json = JSON.parse(raw);
-            if (rewrite(json, this.__perchUrl)) out = JSON.stringify(json);
-          } catch {
-            // not JSON; leave it alone
+        const request = tracked.get(this);
+        const isText = this.responseType === '' || this.responseType === 'text';
+        const isJson = this.responseType === 'json' && prop === 'response';
+        if (!request || this.readyState !== 4 || !(isText || isJson)) return desc.get.call(this);
+        if (!request.done) {
+          const raw = desc.get.call(this);
+          if (isText) request.value = rewriteText(raw, request.url);
+          else {
+            if (raw) rewriteJson(raw, operationName(request.url), focalIdFromUrl(request.url));
+            request.value = raw;
           }
-        } else if (raw && typeof raw === 'object' && !(raw instanceof ArrayBuffer) && !(raw instanceof Blob)) {
-          rewrite(raw, this.__perchUrl);
+          request.done = true;
         }
-        this.__perchCache[prop] = out;
-        return out;
+        return request.value;
       },
     });
   }

@@ -1,12 +1,12 @@
 // Builds browser-specific copies of the extension from extension/ (which Safari
 // uses directly through the Xcode project).
 //
-//   node scripts/build.js
+//   npm run build
 //
 // Output:
 //   dist/chrome/    unpacked, for chrome://extensions → Load unpacked
 //   dist/firefox/   unpacked, for about:debugging → Load Temporary Add-on
-//   dist/perch-chrome.zip, dist/perch-firefox.zip
+//   dist/perch-chrome-<version>.zip, dist/perch-firefox-<version>.zip
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -55,11 +55,11 @@ const targets = {
 for (const [name, adapt] of Object.entries(targets)) {
   const out = path.join(dist, name);
   fs.rmSync(out, { recursive: true, force: true });
-  fs.rmSync(path.join(dist, `perch-${name}.zip`), { force: true });
+  const zip = path.join(dist, `perch-${name}-${base.version}.zip`);
+  fs.rmSync(zip, { force: true });
   fs.cpSync(src, out, { recursive: true, filter: (p) => !path.basename(p).startsWith('.') });
   const manifest = adapt(separatePageDefaults(base, out));
   fs.writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  const zip = path.join(dist, `perch-${name}.zip`);
   execFileSync('zip', ['-qr', zip, '.'], { cwd: out });
-  console.log(`built dist/${name}/ and dist/perch-${name}.zip`);
+  console.log(`built dist/${name}/ and dist/${path.basename(zip)}`);
 }

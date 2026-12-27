@@ -1,61 +1,101 @@
-* {
-    -webkit-user-select: none;
-    -webkit-user-drag: none;
-    cursor: default;
-}
-
+/* Same palette as extension/popup/popup.css; roles are in DESIGN.md. */
 :root {
     color-scheme: light dark;
-
-    --spacing: 20px;
+    --bg: #fbfaf7;
+    --ink: #161c24;
+    --muted: #626870;
 }
 
-html {
-    height: 100%;
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #12171d;
+        --ink: #f1ede5;
+        --muted: #9aa1a9;
+    }
+}
+
+* {
+    box-sizing: border-box;
+    -webkit-user-select: none;
+    cursor: default;
 }
 
 body {
     display: flex;
-    align-items: center;
-    justify-content: center;
     flex-direction: column;
-
-    gap: var(--spacing);
-    margin: 0 calc(var(--spacing) * 2);
-    height: 100%;
-
-    font: -apple-system-short-body;
-    text-align: center;
+    height: 100vh;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.4 -apple-system, sans-serif;
 }
 
-body:not(.platform-mac, .platform-ios) :is(.platform-mac, .platform-ios) {
-    display: none;
+header {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background: linear-gradient(#22303f, #0e141b);
 }
 
-body.platform-ios .platform-mac {
-    display: none;
+.branch {
+    position: absolute;
+    bottom: 24px;
+    left: 0;
+    width: 100%;
+    height: 20px;
 }
 
-body.platform-mac .platform-ios {
-    display: none;
+.bird {
+    position: absolute;
+    right: 14%;
+    bottom: 34px;
+    height: 96px;
 }
 
-body.platform-ios .platform-mac {
-    display: none;
+main {
+    padding: 24px 24px max(24px, env(safe-area-inset-bottom));
 }
 
-body:not(.state-on, .state-off) :is(.state-on, .state-off) {
-    display: none;
+h1 {
+    max-width: 22em;
+    margin: 0 0 16px;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
 }
 
-body.state-on :is(.state-off, .state-unknown) {
-    display: none;
-}
-
-body.state-off :is(.state-on, .state-unknown) {
-    display: none;
+h1 span {
+    color: var(--muted);
 }
 
 button {
-    font-size: 1em;
+    font: inherit;
+}
+
+/* iPhone and iPad: larger text, following the system text size. */
+@media (pointer: coarse) {
+    body {
+        font: -apple-system-body;
+    }
+
+    h1 {
+        font-size: 1.3em;
+    }
+}
+
+/* Only the line for the current state shows; body[data-state] is set by Script.js. */
+[data-show] {
+    display: none;
+}
+
+[data-state="ios"] [data-show="ios"],
+[data-state="mac"] [data-show="mac"],
+[data-state="mac-on"] [data-show="mac-on"],
+[data-state="mac-off"] [data-show="mac-off"] {
+    display: block;
+}
+
+body:not([data-state^="mac"]) button {
+    display: none;
 }

@@ -5,6 +5,9 @@
 
   const GRAPHQL_OP = /\/graphql\/[^/]+\/([A-Za-z0-9_]+)/;
 
+  // Only a post with its replies has this key, whatever X calls the request.
+  const THREAD_KEY = 'threaded_conversation_with_injections_v2';
+
   function operationName(url) {
     const m = GRAPHQL_OP.exec(String(url || ''));
     return m ? m[1] : null;
@@ -62,23 +65,35 @@
     return Array.isArray(items) && items.length > 0 && items.every(isPromoted);
   }
 
+  const LIST_KEYS = ['entries', 'items', 'moduleItems', 'module_items'];
+
+  // Subtrees that never hold a timeline. Posts and profiles are most of a response,
+  // so skipping them is most of the speed.
+  const SKIP_KEYS = new Set(['tweet_results', 'user_results']);
+
   // Removes promoted entries anywhere in the response. Returns how many it removed.
-  function stripAds(node) {
+  // Walks with its own stack, so a deeply nested response can't overflow the call stack.
+  function stripAds(json) {
     let removed = 0;
-    if (Array.isArray(node)) {
-      for (const child of node) removed += stripAds(child);
-      return removed;
-    }
-    if (!node || typeof node !== 'object') return 0;
-    for (const key of ['entries', 'items', 'moduleItems', 'module_items']) {
-      const list = node[key];
-      if (!Array.isArray(list)) continue;
-      const kept = list.filter((e) => !isPromoted(e));
-      removed += list.length - kept.length;
-      node[key] = kept;
-    }
-    for (const value of Object.values(node)) {
-      if (value && typeof value === 'object') removed += stripAds(value);
+    const stack = [json];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node)) {
+        for (const child of node) stack.push(child);
+        continue;
+      }
+      for (const key of LIST_KEYS) {
+        const list = node[key];
+        if (!Array.isArray(list)) continue;
+        const kept = list.filter((e) => !isPromoted(e));
+        if (kept.length === list.length) continue;
+        removed += list.length - kept.length;
+        node[key] = kept;
+      }
+      for (const key of Object.keys(node)) {
+        if (!SKIP_KEYS.has(key)) stack.push(node[key]);
+      }
     }
     return removed;
   }
@@ -91,6 +106,13 @@
     return tweet?.core?.user_results?.result ?? null;
   }
 
+  // Counts arrive as numbers, but a string or a missing field must not turn a sum
+  // into text or a sort into NaN.
+  function count(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
   // Higher tier always wins; score breaks ties inside a tier.
   function rankReply(entry, settings, focalAuthorId) {
     const tweet = firstTweetOfModule(entry);
@@ -100,29 +122,26 @@
     const following = Boolean(user?.relationship_perspectives?.following ?? user?.legacy?.following);
     const blue = Boolean(user?.is_blue_verified ?? user?.verification?.is_blue_verified);
     const counts = tweet.counts ?? tweet.legacy ?? {};
-    const likes = counts.favorite_count || 0;
-
-    let score = likes;
+    
+    let score = count(counts.favorite_count);
     if (settings.sortMode === 'engagement') {
-      score += 2 * (counts.reply_count || 0) + (counts.retweet_count || 0) + (counts.quote_count || 0);
+      score += 2 * count(counts.reply_count) + count(counts.retweet_count) + count(counts.quote_count);
     }
 
     if (user?.rest_id && user.rest_id === focalAuthorId) return { tier: 4, score };
     if (following && settings.boostFollowing) return { tier: 3, score };
     if (blue && !following) {
       if (settings.bluePenalty === 'bottom') return { tier: 1, score };
-      score /= Number(settings.bluePenalty) || 1;
+      score /= count(settings.bluePenalty) || 1;
     }
     return { tier: 2, score };
   }
 
-  function compareSortIndexDesc(a, b) {
+  function toBigInt(value) {
     try {
-      const x = BigInt(a);
-      const y = BigInt(b);
-      return x > y ? -1 : x < y ? 1 : 0;
+      return BigInt(value);
     } catch {
-      return String(b).localeCompare(String(a));
+      return null;
     }
   }
 
@@ -137,13 +156,17 @@
     if (positions.length < 2) return false;
 
     const modules = positions.map((i) => entries[i]);
-    const sortIndexes = modules.map(sortIndexOf).sort(compareSortIndexDesc);
+    const indexes = modules.map((m) => ({ raw: sortIndexOf(m), n: toBigInt(sortIndexOf(m)) }));
+    // Handing out an index we can't order would scramble the thread; keep X's order.
+    if (indexes.some(({ n }) => n === null)) return false;
+    indexes.sort((a, b) => (a.n > b.n ? -1 : a.n < b.n ? 1 : 0));
+
     const ranked = modules
       .map((m, i) => ({ m, i, r: rankReply(m, settings, focalAuthorId) }))
       .sort((a, b) => b.r.tier - a.r.tier || b.r.score - a.r.score || a.i - b.i);
 
     ranked.forEach(({ m }, k) => {
-      setSortIndex(m, sortIndexes[k]);
+      setSortIndex(m, indexes[k].raw);
       entries[positions[k]] = m;
     });
     return true;
@@ -152,7 +175,7 @@
   // focalAuthors caches focal tweet id -> author id, because "load more replies"
   // pages don't include the focal tweet.
   function sortReplies(json, focalId, settings, focalAuthors) {
-    const instructions = json?.data?.threaded_conversation_with_injections_v2?.instructions;
+    const instructions = json?.data?.[THREAD_KEY]?.instructions;
     if (!Array.isArray(instructions)) return false;
 
     const addEntries = instructions.filter(
@@ -172,20 +195,29 @@
     return changed;
   }
 
+  // Cheap check on the raw text, so most responses are never parsed twice. Every
+  // way isPromoted() recognises an ad has "promoted" in it.
+  function needsTransform(text, settings) {
+    return (
+      (settings.sortMode !== 'off' && text.includes(`"${THREAD_KEY}"`)) ||
+      (Boolean(settings.removeAds) && text.includes('promoted'))
+    );
+  }
+
+  // The post a page or a request is about, or null.
+  function focalIdFromPath(pathname) {
+    return /\/status\/(\d+)/.exec(pathname)?.[1] ?? null;
+  }
+
   // Mutates json in place. Returns true when anything changed; fills `stats` for logging.
-  function transform(json, url, settings, focalAuthors, stats = {}) {
-    const op = operationName(url);
-    if (!op || !json || typeof json !== 'object') return false;
-    stats.op = op;
+  function transform(json, focalId, settings, focalAuthors, stats = {}) {
+    stats.isThread = Boolean(json?.data?.[THREAD_KEY]);
     stats.adsRemoved = settings.removeAds ? stripAds(json) : 0;
-    stats.repliesSorted = false;
-    if (op === 'TweetDetail' && settings.sortMode !== 'off') {
-      stats.repliesSorted = sortReplies(json, focalIdFromUrl(url), settings, focalAuthors);
-    }
+    stats.repliesSorted = settings.sortMode !== 'off' && sortReplies(json, focalId, settings, focalAuthors);
     return stats.adsRemoved > 0 || stats.repliesSorted;
   }
 
-  const api = { operationName, focalIdFromUrl, stripAds, rankReply, sortReplies, transform };
+  const api = { operationName, focalIdFromUrl, focalIdFromPath, stripAds, rankReply, sortReplies, needsTransform, transform };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PerchCore = api;
 })(globalThis);

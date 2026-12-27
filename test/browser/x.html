@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- A small stand-in for x.com: the elements perch.css and content.js select, with
+     neutral text. Structure checked on 27 December 2026. harness.js fills in PERCH_HEAD, and
+     FIRST_PAGE with the data X would put in the HTML. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!--PERCH_HEAD-->
+  <title>Home / X</title>
+  <link rel="icon" href="/x.ico">
+  <link rel="mask-icon" href="/x.svg">
+  <style>
+    :root { --x-sidebar-open: 1; }
+    :root { --x-bg-primary: rgb(255, 255, 255); }
+    :root[data-theme="dark"] { --x-bg-primary: rgb(0, 0, 0); }
+    html, [lang] { font-family: var(--x-font-brand, TwitterChirp), serif; }
+    body { margin: 0; background: var(--x-bg-primary); }
+    header::before { content: ""; background-color: rgb(1 2 3 / 80%); backdrop-filter: blur(4px); }
+    .frame { max-width: 1280px; margin: 0 auto; }
+    .row { display: grid; justify-content: center; grid-template-columns: auto 1fr; }
+    .rail { width: calc(72px + var(--x-sidebar-open) * 200px); }
+    .grid { display: grid; grid-template-columns: var(--x-main-column-width, 600px) 350px; }
+    nav a { display: block; }
+    article { padding: 12px 16px; border-bottom: 1px solid #8883; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    .actions { display: flex; justify-content: space-between; }
+    [data-tab-underline] { display: block; height: 3px; background: currentColor; }
+  </style>
+</head>
+<body>
+  <div class="frame" data-app-frame><div class="row">
+    <div data-app-frame-nav><div class="rail"><div data-rail-overflow>
+      <a aria-label="X" href="/home"><svg width="24" height="24"></svg></a>
+      <nav aria-label="Primary">
+        <a href="/home"><span>Home</span></a>
+        <a href="/i/grok"><span>Grok</span></a>
+        <a href="/i/premium_sign_up"><span>Premium</span></a>
+      </nav>
+    </div></div></div>
+    <div class="grid">
+      <main>
+        <header data-top-chrome>
+          <div role="tablist">
+            <button role="tab" aria-selected="true" data-pinned-timeline="for-you">For you<span data-tab-underline></span></button>
+            <button role="tab" aria-selected="false" data-pinned-timeline="following">Following<span data-tab-underline></span></button>
+          </div>
+        </header>
+        <div data-media-upload-dropzone>What’s happening?</div>
+        <ul id="timeline"></ul>
+      </main>
+      <aside>Trends</aside>
+    </div>
+  </div></div>
+  <script>
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab))));
+    }
+
+    function addPosts(ids) {
+      document.getElementById('timeline').insertAdjacentHTML('beforeend', ids.map((id, i) => `
+        <li data-id="${id}"><article>
+          <span>Someone <svg aria-label="Verified account" width="16" height="16"></svg></span>
+          <div dir="auto" lang="en">Post ${id}</div>
+          <div class="actions" ${i % 2 ? '' : 'role="group"'}>
+            <div><button aria-label="Reply"><svg></svg><span>1</span></button></div>
+            <div><button aria-label="Like"><svg></svg><span>2</span></button></div>
+            <div>
+              <button aria-label="Explain this post"><svg></svg></button>
+              <div><span data-engagement-action="bookmark"><button aria-label="Bookmark"><svg></svg></button></span></div>
+            </div>
+          </div>
+        </article></li>`).join(''));
+    }
+
+    // X streams the first page's data into the HTML as JSON text.
+    window.firstPage = byIndex(JSON.parse(`<!--FIRST_PAGE-->`));
+
+    function byIndex(json) {
+      const root = json.data.home?.home_timeline_urt ?? json.data.threaded_conversation_with_injections_v2;
+      return root.instructions[0].entries
+        .toSorted((a, b) => Number(b.sort_index) - Number(a.sort_index))
+        .map((e) => e.entry_id);
+    }
+    async function viaFetch(url, input = url) {
+      const response = await fetch(input);
+      return { url: response.url, status: response.status, ids: byIndex(await response.json()) };
+    }
+    function viaXhr(url, responseType) {
+      return new Promise((resolve) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url);
+        xhr.responseType = responseType;
+        xhr.onload = () => {
+          const body = xhr.response;
+          resolve({
+            ids: byIndex(responseType === 'json' ? body : JSON.parse(body)),
+            stable: xhr.response === body && (responseType === 'json' || xhr.responseText === body),
+          });
+        };
+        xhr.send();
+      });
+    }
+  </script>
+</body>
+</html>

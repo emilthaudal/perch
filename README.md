@@ -1,60 +1,35 @@
 # Perch
 
-A Safari extension (macOS and iOS) for a calmer X:
+A browser extension for a calmer X, in Safari (Mac and iPhone), Chrome and Firefox:
 
-- **Replies ranked by likes.** The thread author's own replies come first, then people you follow, then everyone else by likes. Blue-check replies need N× the likes to rank the same (set in the popup).
-- **No ads.** Promoted posts are removed from the data before X renders it.
-- **Following by default** on the home timeline.
-- **Threads-style layout:** one centered column with no sidebar, Grok or Premium upsells, and muted blue checks.
+- **Replies ranked by likes.** The author's own replies come first, then people you follow, then everyone else by likes. Replies from blue checks need 3× the likes to rank the same; you can change that.
+- **No ads.** They are taken out of X's data before the page shows them.
+- **Following first** when you open the home timeline.
+- **One centred column.** No sidebar, Grok or Premium offers, and quiet blue checks.
 
-## How it works
+Each of these has a switch in the popup. Perch collects nothing and talks to no server.
 
-`extension/src/inject.js` runs in the page's own JavaScript world and wraps `fetch` and `XMLHttpRequest`. X's GraphQL responses (`/i/api/graphql/<hash>/<Operation>`) go through `extension/src/perch-core.js`, which strips promoted entries and, for `TweetDetail`, reorders the reply modules. X orders entries by their `sortIndex`, so the existing indexes are reassigned in Perch's order.
+## Install
 
-Styling lives in `extension/styles/perch.css`. It targets element names, `role`, `aria-label`, `href`, `data-*` attributes and X's own CSS variables, not X's generated Tailwind class names.
+Downloads are on the [releases page](https://github.com/emilthaudal/perch/releases).
+
+- **Firefox:** drag the `.xpi` into a Firefox window. It's signed by Mozilla.
+- **Chrome, Edge, Brave:** unzip the Chrome download, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick the folder.
+- **Safari on a Mac:** build it yourself, which needs Xcode with your Apple ID added under Settings → Accounts:
+  ```sh
+  npm run install:safari
+  ```
+  This puts Perch in `/Applications`. Open it, choose **Open Safari Settings**, turn on Perch and allow it on x.com. If Perch isn't in the list, turn on **Allow unsigned extensions** under Settings → Developer; Safari forgets that one when it quits.
+- **iPhone (paid Apple Developer account):** run the **Perch (iOS)** scheme from `Perch/Perch.xcodeproj` on your phone. Then go to Settings → Apps → Safari → Extensions, turn on Perch and allow it on x.com.
 
 ## Develop
 
-```sh
-node --test test/          # ranking and ad-removal logic
-open Perch/Perch.xcodeproj # Xcode project; it references extension/ directly
-```
-
-### Run on the Mac (free Apple ID)
-
-1. Build and run the **Perch (macOS)** scheme in Xcode.
-2. In Safari, go to Settings → Advanced and turn on **Show features for web developers**.
-3. Go to Settings → Developer and turn on **Allow unsigned extensions**. You need to do this again after every Safari restart until the app is signed with a paid account.
-4. Go to Settings → Extensions, enable **Perch**, and allow it on x.com.
-
-### Run on iPhone (paid Apple Developer account)
-
-1. In Xcode, set your team under Signing & Capabilities for all four targets.
-2. Run the **Perch (iOS)** scheme on your phone, or archive it and upload to TestFlight for internal testing.
-3. On the iPhone, go to Settings → Apps → Safari → Extensions, turn on Perch, and allow it on x.com.
-
-### Chrome and Firefox
+You need Node 22 or newer.
 
 ```sh
-node scripts/build.js   # → dist/chrome/, dist/firefox/, and a .zip of each
+npm install
+npx playwright install chromium webkit firefox   # once, for the browser tests
+npm run check                                    # everything CI runs
 ```
 
-- **Chrome (or Edge, Brave):** open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick `dist/chrome`. It stays installed. After a rebuild, click the reload arrow on the Perch card.
-- **Firefox:** release Firefox only permanently installs add-ons signed by Mozilla. Perch is signed as an *unlisted* add-on, so it isn't in Mozilla's public store. The API keys live in `~/.config/perch/amo.env` (`WEB_EXT_API_KEY=…` and `WEB_EXT_API_SECRET=…`, chmod 600). To release a new version:
-  1. Bump `version` in `extension/manifest.json`. Mozilla rejects a version it has already signed.
-  2. Build and sign:
-     ```sh
-     node scripts/build.js
-     set -a; . ~/.config/perch/amo.env; set +a
-     npx web-ext sign --source-dir dist/firefox --artifacts-dir dist/signed --channel unlisted
-     ```
-  3. Install the `.xpi` from `dist/signed/`, or download it from addons.mozilla.org → Developer Hub → My Add-ons → Perch.
-
-  For quick tests, `about:debugging` → This Firefox → **Load Temporary Add-on** → `dist/firefox/manifest.json` works until Firefox restarts.
-
-The build gives the page-world script its own copy of `defaults.js` (`defaults-page.js`). Chrome injects a given file only once per page across both worlds, and without the copy the content script ran with no settings.
-
-## When X changes something
-
-- Replies stop sorting or ads come back: check the Web Inspector console for `[perch]` warnings. Then compare a `TweetDetail` response in the Network tab against the field names in `perch-core.js`.
-- The layout breaks: fix the selector in `perch.css`.
+[AGENTS.md](AGENTS.md) explains how the code fits together, every command, what to do when X changes something, and how to release. [DESIGN.md](DESIGN.md) covers the look.
