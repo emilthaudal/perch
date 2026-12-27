@@ -11,9 +11,14 @@ process.loadEnvFile(path.join(os.homedir(), '.config/perch/amo.env'));
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' });
 
 run('node', ['scripts/build.js']);
-run('npx', [
-  '--yes', 'web-ext@10', 'sign',
-  '--source-dir', 'dist/firefox',
-  '--artifacts-dir', 'dist/signed',
-  '--channel', 'unlisted',
-]);
+try {
+  run('npx', [
+    '--yes', 'web-ext@10', 'sign',
+    '--source-dir', 'dist/firefox',
+    '--artifacts-dir', 'dist/signed',
+    '--channel', 'unlisted',
+  ]);
+} catch {
+  console.error('Not signed; Mozilla’s reason is above.');
+  process.exit(1);
+}

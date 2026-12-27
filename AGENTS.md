@@ -69,6 +69,6 @@ Traps that have cost time before:
 ## Release
 
 1. `npm run version:set <version>`, then merge to `main` with CI green.
-2. `npm run sign:firefox`. It needs `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` in `~/.config/perch/amo.env`. Mozilla signs each version once, so a mistake means a new version. The result is in `dist/signed/`, which can't be rebuilt.
+2. `npm run sign:firefox`. It needs `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` in `~/.config/perch/amo.env`. Mozilla signs each version once, so a mistake means a new version. The result is in `dist/signed/`, which can't be rebuilt. A 403 about the Distribution Agreement means the account owner has to accept new terms on the page it links to; never do that for them. The version isn't used up, so run it again afterwards.
 3. Create the GitHub release `v<version>` from `main` with `dist/perch-chrome-<version>.zip` and the signed file, renamed to `perch-firefox-<version>.xpi`.
 4. `npm run install:safari`, then `npm run check:live`.
