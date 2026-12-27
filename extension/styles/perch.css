@@ -5,8 +5,8 @@
  * plus X's own CSS variables, and these flags content.js sets on <html>:
  *   html.perch-home / html.perch-hide-composer  route and setting flags
  *
- * Selectors were measured on x.com after its November 2026 redesign, which
- * dropped nearly every data-testid the earlier version relied on.
+ * Selectors were last checked against x.com on 27 December 2026. AGENTS.md says how
+ * to check them again.
  */
 
 html.perch-style {
@@ -17,8 +17,10 @@ html.perch-style {
   --perch-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-html.perch-style body {
-  font-family: var(--perch-font) !important;
+/* X builds every font stack from this variable, so set it instead of font-family:
+   elements with a lang attribute, such as post text, name their own stack. */
+html.perch-style {
+  --x-font-brand: var(--perch-font) !important;
 }
 
 /* ---------- Clutter ---------- */
@@ -40,11 +42,10 @@ html.perch-style div:has(> a#sidebar-compose-post) {
   display: none !important;
 }
 
-/* Grok buttons on posts, and the views and bookmark buttons in the action row. */
+/* Grok buttons on posts, and the bookmark button in the action row. */
 html.perch-style article button[aria-label*="Grok"],
-html.perch-style article span:has(> button[aria-label="Explain this post"]),
-html.perch-style article [role="group"] > div:has(> a[aria-label="View count"]),
-html.perch-style article [role="group"] div:has(> [data-engagement-action="bookmark"]) {
+html.perch-style article button[aria-label="Explain this post"],
+html.perch-style article div:has(> [data-engagement-action="bookmark"]) {
   display: none !important;
 }
 
@@ -77,27 +78,32 @@ html.perch-style a[aria-label="X"][href="/home"] {
 
 /* ---------- Header: solid instead of see-through ---------- */
 
-/* The sticky bar at the top of the column (tabs, or "← Post") blurs what
-   scrolls under it through a translucent layer behind its content. */
-html.perch-style header[data-page-header] > div[aria-hidden="true"] {
+/* The sticky bar at the top of the column paints its background in ::before. X makes
+   that translucent or a soft fade, and posts show through while scrolling. */
+html.perch-style [data-top-chrome]::before {
+  height: calc(100% + var(--x-page-header-dock-h, 0px)) !important;
+  background: var(--x-bg-primary) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background-color: var(--perch-bg, Canvas) !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  opacity: 1 !important;
+  animation: none !important;
 }
 
 /* ---------- Layout: icon rail beside a dead-center reading column ---------- */
 
 /*
- * X's layout is a centered flex row: the nav rail, then a grid holding <main>
- * and the <aside> sidebar. The rail has a built-in 72px collapsed state, driven
- * by --x-sidebar-open on the rail itself. With the sidebar hidden, the grid
- * shrinks to the column and gets a right margin the width of the rail, so the
- * row is symmetric and the column sits exactly in the middle of the window.
+ * X's frame is a centered grid with two tracks: the nav rail, then a second grid
+ * holding <main> and the <aside> sidebar. The rail has a built-in 72px collapsed
+ * state, driven by --x-sidebar-open on the rail itself. With the sidebar hidden, both
+ * tracks shrink to their content, and the second gets a right margin the width of
+ * the rail, so the row is symmetric and the column sits in the middle of the window.
  *
- * Structure (measured on x.com, Nov 2026):
- *   div(flex, justify-center)
- *     div(hidden sm:block) > div(sticky rail) > div[data-rail-overflow] > nav[aria-label=Primary]
- *     div(grid) > main + aside
+ *   div[data-app-frame]
+ *     div(grid, justify-center)
+ *       div[data-app-frame-nav] > div(sticky rail) > div[data-rail-overflow] > nav[aria-label=Primary]
+ *       div(grid) > main + aside
  * Desktop widths only; the phone layout has no side nav.
  */
 @media (min-width: 1000px) {
@@ -105,9 +111,12 @@ html.perch-style header[data-page-header] > div[aria-hidden="true"] {
     --x-sidebar-open: 0 !important;
   }
 
+  html.perch-style div:has(> div[data-app-frame-nav]) {
+    grid-template-columns: auto auto !important;
+  }
+
   html.perch-style div:has(> main):has(> aside) {
     --x-main-column-width: var(--perch-column) !important;
-    flex: 0 0 auto !important;
     grid-template-columns: var(--perch-column) !important;
     margin-right: var(--perch-rail) !important;
   }
@@ -130,18 +139,13 @@ html.perch-style [role="tablist"] [role="tab"] > [data-tab-underline] {
 
 /* Pressable things scale down slightly, so the page feels like it heard you. */
 html.perch-style nav[aria-label="Primary"] > a > span,
-html.perch-style nav[aria-label="Primary"] > button > span,
-html.perch-style article [role="group"] button {
+html.perch-style nav[aria-label="Primary"] > button > span {
   transition: transform 160ms var(--perch-ease-out);
 }
 
 html.perch-style nav[aria-label="Primary"] > a:active > span,
 html.perch-style nav[aria-label="Primary"] > button:active > span {
   transform: scale(0.96);
-}
-
-html.perch-style article [role="group"] button:active {
-  transform: scale(0.94);
 }
 
 /* ---------- Posts ---------- */
@@ -159,49 +163,66 @@ html.perch-style svg[aria-label="Verified account"] {
   filter: grayscale(1);
 }
 
-/* Action row: compact, smaller and quieter than the post; full strength on hover. */
-html.perch-style article [role="group"] {
+/* Action row: compact, smaller and quieter than the post; full strength on hover.
+   X gives it role="group" only when the post has counts, so also find it by the
+   bookmark button two levels down. */
+html.perch-style article :is([role="group"], div:has(> div > div > [data-engagement-action="bookmark"])) {
   justify-content: flex-start !important;
   gap: 10px;
   max-width: none !important;
   margin-top: 4px !important;
   opacity: 0.55;
   transition: opacity 150ms ease;
-}
 
-/* Hover only on real pointers; on touch, a tap would leave it stuck at full. */
-@media (hover: hover) and (pointer: fine) {
-  html.perch-style article:hover [role="group"] {
+  &:focus-within {
     opacity: 1;
   }
-}
 
-html.perch-style article [role="group"]:focus-within {
-  opacity: 1;
-}
+  /* Hover only on real pointers; on touch, a tap would leave it stuck at full. */
+  @media (hover: hover) and (pointer: fine) {
+    article:hover & {
+      opacity: 1;
+    }
+  }
 
-html.perch-style article [role="group"] > div {
-  flex: 0 0 auto !important;
-  justify-content: flex-start !important;
-}
+  & > div {
+    flex: 0 0 auto !important;
+    justify-content: flex-start !important;
+  }
 
-html.perch-style article [role="group"] svg {
-  width: 17px !important;
-  height: 17px !important;
-}
+  & svg {
+    width: 17px !important;
+    height: 17px !important;
+  }
 
-html.perch-style article [role="group"] span {
-  font-size: 12.5px !important;
+  & span {
+    font-size: 12.5px !important;
+  }
+
+  & button {
+    transition: transform 160ms var(--perch-ease-out);
+  }
+
+  & button:active {
+    transform: scale(0.94);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & button {
+      transform: none !important;
+      transition: none !important;
+    }
+  }
 }
 
 /* ---------- Reduced motion ---------- */
 
-/* Keep the opacity fades that aid comprehension; drop movement and scaling. */
+/* Keep the opacity fades that aid comprehension; drop movement and scaling. The
+   action row does the same in its own block. */
 @media (prefers-reduced-motion: reduce) {
   html.perch-style nav[aria-label="Primary"] > a > span,
-  html.perch-style nav[aria-label="Primary"] > button > span,
-  html.perch-style article [role="group"] button {
+  html.perch-style nav[aria-label="Primary"] > button > span {
     transform: none !important;
-    transition: opacity 150ms ease !important;
+    transition: none !important;
   }
 }

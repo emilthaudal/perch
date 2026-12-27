@@ -7,15 +7,18 @@
   const root = document.documentElement;
   let settings = { ...DEFAULTS };
 
-  // The manifest also asks for these in the MAIN world, but Safari versions that
-  // ignore "world" run them here, where they can't see X's fetch. Adding them as
-  // page <script> tags covers that case; inject.js exits if it is already installed.
-  for (const file of ['src/defaults.js', 'src/perch-core.js', 'src/inject.js']) {
-    const script = document.createElement('script');
-    script.src = api.runtime.getURL(file);
-    script.async = false;
-    script.onload = () => script.remove();
-    (document.head || root).appendChild(script);
+  // The manifest asks for the page scripts in the MAIN world, and inject.js marks
+  // <html> when it runs. Safari versions that ignore "world" run it here instead,
+  // where it can't see X's fetch and leaves __perchInstalled in this world. Adding the
+  // files as page <script> tags covers that; inject.js exits if already installed.
+  if (root.dataset.perchPage === undefined || globalThis.__perchInstalled) {
+    for (const file of ['src/defaults.js', 'src/perch-core.js', 'src/inject.js']) {
+      const script = document.createElement('script');
+      script.src = api.runtime.getURL(file);
+      script.async = false;
+      script.onload = () => script.remove();
+      (document.head || root).appendChild(script);
+    }
   }
 
   window.addEventListener('message', (event) => {
@@ -29,16 +32,16 @@
     root.classList.toggle('perch-style', Boolean(settings.styling));
     root.classList.toggle('perch-hide-composer', Boolean(settings.hideComposer));
     window.postMessage({ source: 'perch-settings', settings }, location.origin);
+    brandHead();
     schedule();
   }
-
 
   // ---------- Following tab ----------
 
   // Matching by data-pinned-timeline (or position, as a fallback) rather than
   // label keeps it working in every UI language. X can re-select "For you" after
   // Perch switched, while it loads, so keep checking for a few seconds after
-  // arriving, then leave the tabs alone so a manual switch is respected.
+  // arriving, then leave the tabs alone. A click by the user ends it at once.
   const TAB_RETRY_MS = 500;
   const TAB_WATCH_MS = 5000;
   const TAB_GIVE_UP_MS = 10000;
@@ -77,6 +80,14 @@
     setTimeout(schedule, TAB_RETRY_MS);
   }
 
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (event.isTrusted && event.target.closest?.('[role="tab"]')) tab.done = true;
+    },
+    true,
+  );
+
   function describeTabs() {
     return [...document.querySelectorAll('[role="tab"]')].map(
       (t) => `${t.tagName.toLowerCase()} "${t.textContent.trim()}" selected=${t.getAttribute('aria-selected')}`,
@@ -89,21 +100,13 @@
   // loading anything from the extension.
   const iconDataUrl = globalThis.PERCH_ICON;
 
-  // CSS variables live in Perch's own <style> element: X rewrites the <html>
-  // element's inline style attribute, which would wipe them.
-  const vars = { '--perch-logo': `url("${iconDataUrl}")`, '--perch-bg': 'Canvas' };
-  const varsStyle = document.createElement('style');
-  varsStyle.id = 'perch-vars';
-  function writeVars() {
-    varsStyle.textContent = `:root { ${Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join(' ')} }`;
-    if (!varsStyle.isConnected) (document.head || root).appendChild(varsStyle);
-  }
-  writeVars();
+  // perch.css needs the icon as a CSS variable. It lives in Perch's own <style>
+  // element, because X rewrites the inline style on <html>, which would wipe it.
+  const logoStyle = document.createElement('style');
+  logoStyle.id = 'perch-logo';
+  logoStyle.textContent = `:root { --perch-logo: url("${iconDataUrl}"); }`;
 
-  // X rewrites its favicon (for example to show a notification dot), so this
-  // runs on every tick and puts ours back.
   function replaceFavicon() {
-    if (!iconDataUrl || !document.head) return;
     // Safari can show the monochrome SVG mask-icon instead; ours is a PNG, so drop it.
     document.head.querySelectorAll('link[rel="mask-icon"]').forEach((link) => link.remove());
     const links = document.head.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]');
@@ -118,37 +121,22 @@
     }
   }
 
-  // Swap icon links the moment the parser inserts them, before Safari picks a
-  // tab icon; replaceFavicon() in the tick only catches X's later rewrites.
-  if (iconDataUrl) {
-    const earlyIcons = new MutationObserver(() => {
-      if (!settings.styling || !document.head) return;
-      replaceFavicon();
-      retitle();
-    });
-    earlyIcons.observe(root, { childList: true, subtree: true });
-    window.addEventListener('load', () => earlyIcons.disconnect(), { once: true });
-  }
-
-  // "Home / X" → "Home · Perch". X rewrites the title on every navigation and
-  // when the notification count changes, so the tick keeps applying this.
+  // "Home / X" → "Home · Perch".
   function retitle() {
     const title = document.title;
     if (title.endsWith(' / X')) document.title = `${title.slice(0, -4)} · Perch`;
     else if (title === 'X') document.title = 'Perch';
   }
 
-  // ---------- Styling helpers ----------
-
-  let lastBackground = '';
-  function syncBackground() {
-    const bg = document.body && getComputedStyle(document.body).backgroundColor;
-    if (bg && bg !== lastBackground) {
-      lastBackground = bg;
-      vars['--perch-bg'] = bg;
-      writeVars();
-    }
-    if (!varsStyle.isConnected) writeVars();
+  // X rewrites the icon (to show a notification dot) and the title (on every
+  // navigation). This runs from an observer on <head>, before the browser paints, so
+  // neither flashes. Both functions write only when something differs, which is what
+  // stops the observer from triggering itself forever.
+  function brandHead() {
+    if (!settings.styling || !document.head) return;
+    replaceFavicon();
+    retitle();
+    if (!logoStyle.isConnected) document.head.appendChild(logoStyle);
   }
 
   // ---------- Loop ----------
@@ -174,41 +162,55 @@
     }, TICK_DELAY_MS);
   }
 
+  // Runs up to 16 times a second while X renders, so it must stay nearly free: no
+  // layout or style reads and no queries over the timeline.
   function tick() {
     root.classList.toggle('perch-home', location.pathname === '/home');
     pickFollowingTab();
-    if (!settings.styling || !document.body) return;
-    replaceFavicon();
-    retitle();
-    syncBackground();
   }
 
   // ---------- Start ----------
 
-  // This runs last on purpose: apply() calls schedule(), whose `let` state is
-  // declared above, and calling it earlier throws and kills the whole script.
+  // This runs last on purpose: apply() uses `let` state declared above, and calling
+  // it earlier throws and kills the whole script.
   apply({});
-  api.storage.local.get(null).then(apply);
+  const load = () =>
+    api.storage.local.get(null).then(apply, (err) => console.warn('[perch] could not read settings', err));
+  load();
   api.storage.onChanged.addListener((_changes, area) => {
-    if (area === 'local') api.storage.local.get(null).then(apply);
+    if (area === 'local') load();
   });
 
-  const observer = new MutationObserver(schedule);
-  function start() {
-    observer.observe(document.body, { childList: true, subtree: true });
-    if (document.head) {
-      // characterData catches X rewriting the <title> text in place.
-      observer.observe(document.head, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ['href'],
-      });
+  // <head> doesn't exist yet at document_start. Catch it as the parser adds it, so
+  // X's icon links are swapped before Safari picks a tab icon.
+  function whenPresent(name, then) {
+    if (document[name]) {
+      then(document[name]);
+      return;
     }
-    window.addEventListener('resize', schedule);
-    schedule();
+    const waiting = new MutationObserver(() => {
+      if (!document[name]) return;
+      waiting.disconnect();
+      then(document[name]);
+    });
+    waiting.observe(root, { childList: true });
   }
-  if (document.body) start();
-  else document.addEventListener('DOMContentLoaded', start, { once: true });
+
+  whenPresent('head', (head) => {
+    brandHead();
+    // characterData catches X rewriting the <title> text in place.
+    new MutationObserver(brandHead).observe(head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['href'],
+    });
+  });
+
+  // X navigates without loading a page, so new content is the sign of a new route.
+  whenPresent('body', (body) => {
+    new MutationObserver(schedule).observe(body, { childList: true, subtree: true });
+    schedule();
+  });
 })();

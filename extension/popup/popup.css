@@ -1,51 +1,167 @@
+/* Tokens and their roles are described in DESIGN.md. */
 :root {
-  --bg: #ffffff;
-  --fg: #101010;
-  --muted: #6b6b6b;
-  --line: #e6e6e6;
   color-scheme: light dark;
+  --bg: #fbfaf7;
+  --ink: #161c24;
+  --muted: #626870;
+  --row-hover: rgb(22 28 36 / 5%);
+  --row-press: rgb(22 28 36 / 9%);
+  --accent: #b9761f;
+  --night-top: #22303f;
+  --night-bottom: #0e141b;
+  --cream: #f4efe6;
+  --cream-muted: #a9b0b6;
+  --row-height: 34px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101010;
-    --fg: #f3f3f3;
-    --muted: #9a9a9a;
-    --line: #2a2a2a;
+    --bg: #12171d;
+    --ink: #f1ede5;
+    --muted: #9aa1a9;
+    --row-hover: rgb(244 239 230 / 6%);
+    --row-press: rgb(244 239 230 / 11%);
+    --accent: #e8a33d;
   }
+}
+
+/* Fingers need a taller row than a cursor does. */
+@media (pointer: coarse) {
+  :root {
+    --row-height: 44px;
+  }
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  padding: 14px 16px;
-  min-width: 280px;
+  min-width: 304px;
   background: var(--bg);
-  color: var(--fg);
-  font: 14px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--ink);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ---------- Header: the bird on its branch ---------- */
+
+header {
+  position: relative;
+  height: 76px;
+  overflow: hidden;
+  background: linear-gradient(var(--night-top), var(--night-bottom));
 }
 
 h1 {
-  margin: 0 0 8px;
+  margin: 0;
+  padding: 16px 16px 0;
+  color: var(--cream);
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
 }
 
-.row {
+#version {
+  color: var(--cream-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.branch {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  width: 100%;
+  height: 12px;
+}
+
+/* The feet meet the branch at this height whatever the popup's width. */
+.bird {
+  position: absolute;
+  right: 11%;
+  bottom: 14px;
+  height: 42px;
+}
+
+/* ---------- Settings ---------- */
+
+form {
+  display: grid;
+  gap: 16px;
+  padding: 16px 8px 0;
+}
+
+/* popup.js shows the form once the stored values are in, so no switch is seen
+   flipping from its default. The space is reserved meanwhile. */
+form:not([data-ready]) {
+  visibility: hidden;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0 8px 4px;
+  color: var(--muted);
+}
+
+label {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
+  min-height: var(--row-height);
+  padding: 0 8px;
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+
+@media (hover: hover) {
+  label:hover {
+    background: var(--row-hover);
+  }
+}
+
+label:active {
+  background: var(--row-press);
+  transition: none;
+}
+
+label:has(:disabled) {
+  background: none;
+}
+
+label:has(:disabled) > span {
+  color: var(--muted);
+}
+
+input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 select {
+  min-width: 0;
+  max-width: 60%;
   font: inherit;
-  max-width: 55%;
 }
 
-.hint {
-  margin: 10px 0 0;
+#status {
+  margin: 0;
+  padding: 12px 16px 16px;
   color: var(--muted);
-  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  label {
+    transition: none;
+  }
 }
