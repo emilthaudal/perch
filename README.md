@@ -7,7 +7,7 @@ A browser extension for a calmer X, in Safari (Mac and iPhone), Chrome and Firef
 - **Following first** when you open the home timeline.
 - **One centred column.** No sidebar, Grok or Premium offers, and quiet blue checks.
 
-Each of these has a switch in the popup. Perch collects nothing and talks to no server.
+Each of these has a switch in the popup. Perch can also put its bird in place of X's logo and tab icon. It collects nothing and talks to no server ([privacy](PRIVACY.md)). It's an independent project, not affiliated with X Corp.
 
 ## Install
 
@@ -33,3 +33,7 @@ npm run check                                    # everything CI runs
 ```
 
 [AGENTS.md](AGENTS.md) explains how the code fits together, every command, what to do when X changes something, and how to release. [DESIGN.md](DESIGN.md) covers the look.
+
+## License
+
+[MIT](LICENSE)

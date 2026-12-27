@@ -36,7 +36,7 @@ function probe() {
     ['styling is on', styled],
     ['posts are found', all('main article').length > 0, all('main article').length],
     ['no ads', !all('main article').some(isAd), all('main article').filter(isAd).length],
-    ['title and icon are Perch’s', document.title.endsWith('Perch') && all('link[rel~="icon"]').every((l) => l.href.startsWith('data:'))],
+    ['title and icon follow the logo setting', [document.title.endsWith('Perch'), all('link[rel~="icon"]').every((l) => l.href.startsWith('data:'))].every((on) => on === html.classList.contains('perch-brand'))],
     ['navigation is found', all('nav[aria-label="Primary"]').length === 1],
     ['logo is found', all('a[aria-label="X"][href="/home"]').length > 0],
     ['sidebar is found and hidden', all('div:has(> main) > aside').length === 1 && shown('aside') === 0],

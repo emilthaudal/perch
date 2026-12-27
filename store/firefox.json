@@ -1,0 +1,31 @@
+{
+  "name": {
+    "en-US": "Perch for X"
+  },
+  "summary": {
+    "en-US": "A calmer X: replies ranked by likes, no ads, one centred column."
+  },
+  "description": {
+    "en-US": "Perch makes X quieter.\n\n- Replies ranked by likes. The author's own replies come first, then people you follow, then everyone else. Replies from blue checks need 3× the likes to rank the same, and you can change that.\n- No ads. They're removed before the page shows them.\n- Opens on Following instead of For you.\n- One centred column, without the sidebar, Grok or Premium offers.\n\nEvery part has its own switch in the popup.\n\nPerch collects nothing and talks to no server. Your settings stay in your browser. The code is open: https://github.com/emilthaudal/perch\n\nPerch is an independent project and isn't affiliated with X Corp."
+  },
+  "categories": {
+    "firefox": [
+      "social-communication",
+      "appearance"
+    ],
+    "android": [
+      "social-communication",
+      "appearance"
+    ]
+  },
+  "homepage": {
+    "en-US": "https://github.com/emilthaudal/perch"
+  },
+  "support_url": {
+    "en-US": "https://github.com/emilthaudal/perch/issues"
+  },
+  "requires_payment": false,
+  "version": {
+    "license": "MIT"
+  }
+}

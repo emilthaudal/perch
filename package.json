@@ -1,6 +1,6 @@
 {
   "name": "perch",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "A calmer X for Safari, Chrome and Firefox",
   "engines": {
@@ -14,12 +14,14 @@
     "build": "node scripts/build.js",
     "lint": "node scripts/build.js && npx --yes web-ext@10 lint --source-dir dist/firefox",
     "version:set": "node scripts/set-version.js",
-    "sign:firefox": "node scripts/sign-firefox.js",
     "install:safari": "node scripts/install-safari.js",
     "check": "npm test && npm run test:browser && npm run lint",
-    "check:live": "node scripts/check-live.js"
+    "check:live": "node scripts/check-live.js",
+    "publish:firefox": "node scripts/publish-firefox.js",
+    "store:images": "node scripts/store-images.js"
   },
   "devDependencies": {
     "playwright": "^1.66.1"
-  }
+  },
+  "license": "MIT"
 }

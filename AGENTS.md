@@ -16,7 +16,8 @@ Plain JavaScript and CSS with no bundler and no runtime dependencies. The files 
 | `npm run build` | `dist/chrome/`, `dist/firefox/` and a zip of each |
 | `npm run install:safari` | Builds the Mac app and installs it in `/Applications` |
 | `npm run version:set 1.2.3` | Sets the version in every file that has it |
-| `npm run sign:firefox` | Has Mozilla sign the Firefox build |
+| `npm run publish:firefox` | Submits the Firefox build to addons.mozilla.org, public |
+| `npm run store:images` | Redraws the store screenshots in `store/` |
 
 ## How it fits together
 
@@ -46,6 +47,7 @@ Settings go from extension storage to `content.js`, and from there to `inject.js
 - **Keep the page fast.** The observer in `content.js` runs all the time while X renders: no style or layout reads there, and no queries over the timeline. A browser test checks the first part. In `inject.js`, check the text before parsing it.
 - **Read both key styles.** X has used `entryId` and `entry_id`, `itemContent` and `content`. The helpers at the top of `perch-core.js` read either.
 - **No captured data in git.** X's responses hold other people's posts. Tests use made-up data from `test/fixtures.js`.
+- **The store builds differ in one default.** `scripts/build.js` turns `perchLogo` off for Chrome and Firefox, because the stores could take a replaced X logo for impersonation. Safari keeps it on.
 - A new setting goes in `defaults.js` and `popup.html`; a test fails if they differ.
 - After changing `extension/images/icon-64.png`, run `node scripts/embed-icon.js`.
 - Read `DESIGN.md` before changing the popup or the app window.
@@ -69,6 +71,7 @@ Traps that have cost time before:
 ## Release
 
 1. `npm run version:set <version>`, then merge to `main` with CI green.
-2. `npm run sign:firefox`. It needs `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` in `~/.config/perch/amo.env`. Mozilla signs each version once, so a mistake means a new version. The result is in `dist/signed/`, which can't be rebuilt. A 403 about the Distribution Agreement means the account owner has to accept new terms on the page it links to; never do that for them. The version isn't used up, so run it again afterwards.
-3. Create the GitHub release `v<version>` from `main` with `dist/perch-chrome-<version>.zip` and the signed file, renamed to `perch-firefox-<version>.xpi`.
-4. `npm run install:safari`, then `npm run check:live`.
+2. `npm run publish:firefox`. It submits a **public** version to addons.mozilla.org, with the listing text from `store/firefox.json`. It needs `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` in `~/.config/perch/amo.env`. Mozilla takes each version once, so a mistake means a new version. A 403 about the Distribution Agreement means the account owner has to accept new terms on the page it links to; never do that for them. The version isn't used up, so run it again afterwards.
+3. Chrome: upload `dist/perch-chrome-<version>.zip` in the developer dashboard. `store/chrome.md` has every answer the forms ask for.
+4. Create the GitHub release `v<version>` from `main` with `dist/perch-chrome-<version>.zip` and, once Mozilla has approved it, the signed `.xpi` as `perch-firefox-<version>.xpi`.
+5. `npm run install:safari`, then `npm run check:live`.
